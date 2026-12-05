@@ -1,0 +1,140 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Prepare web assets, add Android platform, and generate icons
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+          mkdir -p www
+          for item in index.html manifest.json assets; do
+            if [ -e "$item" ]; then
+              cp -r "$item" www/
+            fi
+          done
+          npx cap add android
+          npx cap sync android
+          npm install -D @capacitor/assets
+          if [ -f "assets/icon.png" ]; then
+            npx capacitor-assets generate --android --iconBackgroundColor '#ffffff' --iconBackgroundColorDark '#ffffff' --assetPath assets
+          fi
+
+      - name: Decode release keystore
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '\r\n' | base64 -d > android/app/release.keystore
+
+      - name: Inject release signing config into android/app/build.gradle
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+
+          path = Path("android/app/build.gradle")
+          lines = path.read_text(encoding="utf-8").splitlines()
+
+          signing_block = [
+              "    signingConfigs {",
+              "        release {",
+              "            if (System.getenv(\"KEYSTORE_FILE\")) {",
+              "                storeFile file(System.getenv(\"KEYSTORE_FILE\"))",
+              "                storePassword System.getenv(\"KEYSTORE_PASSWORD\")",
+              "                keyAlias System.getenv(\"KEY_ALIAS\")",
+              "                keyPassword System.getenv(\"KEY_PASSWORD\")",
+              "            }",
+              "        }",
+              "    }",
+          ]
+
+          out = []
+          in_build_types = False
+          brace_depth = 0
+          signing_added = False
+          release_signing_set = False
+
+          for line in lines:
+              stripped = line.strip()
+
+              if not signing_added and stripped.startswith("buildTypes") and "{" in stripped:
+                  out.extend(signing_block)
+                  signing_added = True
+
+              if not in_build_types and stripped.startswith("buildTypes") and "{" in stripped:
+                  in_build_types = True
+                  brace_depth = line.count("{") - line.count("}")
+                  out.append(line)
+                  continue
+
+              if in_build_types:
+                  if not release_signing_set and stripped.startswith("release") and "{" in stripped:
+                      out.append(line)
+                      out.append("            signingConfig signingConfigs.release")
+                      release_signing_set = True
+                      brace_depth += line.count("{") - line.count("}")
+                      continue
+
+                  brace_depth += line.count("{") - line.count("}")
+                  if brace_depth <= 0:
+                      in_build_types = False
+
+              out.append(line)
+
+          path.write_text("\n".join(out) + "\n", encoding="utf-8")
+          EOF
+
+      - name: Assemble signed release APK
+        working-directory: android
+        env:
+          KEYSTORE_FILE: release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          for attempt in 1 2 3; do
+            if ./gradlew assembleRelease; then
+              break
+            fi
+            echo "Gradle build failed on attempt $attempt, retrying in 15s..."
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep 15
+          done
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name }}
+          generate_release_notes: true
+          files: android/app/build/outputs/apk/release/*.apk
