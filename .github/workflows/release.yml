@@ -3,13 +3,13 @@ name: Release APK
 on:
   push:
     tags:
-      - "v*"
+      - 'v*'
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag (e.g. v1.0.0)"
+        description: 'Release tag (e.g. v1.0.0)'
         required: true
-        default: "v1.0.0"
+        default: 'v1.0.0'
 
 permissions:
   contents: write
@@ -24,13 +24,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: '20'
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
       - name: Prepare web assets, add Android platform, and generate icons
         run: |
@@ -47,7 +47,7 @@ jobs:
           done
           npx cap add android
           npx cap sync android
-          if [ -f "assets/icon.png" ]; then
+          if [ -f assets/icon.png ]; then
             npm install -D @capacitor/assets
             npx capacitor-assets generate --android --iconBackgroundColor '#ffffff' --iconBackgroundColorDark '#ffffff' --assetPath assets
           fi
@@ -59,10 +59,10 @@ jobs:
 
       - name: Inject release signing config into Android app build script
         env:
-          KEYSTORE_FILE: "release.keystore"
-          KEYSTORE_PASSWORD: "${{ secrets.KEYSTORE_PASSWORD }}"
-          KEY_ALIAS: "${{ secrets.KEY_ALIAS }}"
-          KEY_PASSWORD: "${{ secrets.KEY_PASSWORD }}"
+          KEYSTORE_FILE: release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           python3 - << 'EOF'
           from pathlib import Path
@@ -127,10 +127,10 @@ jobs:
       - name: Assemble signed release APK
         working-directory: android
         env:
-          KEYSTORE_FILE: "release.keystore"
-          KEYSTORE_PASSWORD: "${{ secrets.KEYSTORE_PASSWORD }}"
-          KEY_ALIAS: "${{ secrets.KEY_ALIAS }}"
-          KEY_PASSWORD: "${{ secrets.KEY_PASSWORD }}"
+          KEYSTORE_FILE: release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x ./gradlew
           ./gradlew assembleRelease --stacktrace
@@ -138,6 +138,6 @@ jobs:
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name }}"
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name }}
           generate_release_notes: true
           files: android/app/build/outputs/apk/release/*.apk
