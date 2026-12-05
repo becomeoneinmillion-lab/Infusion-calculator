@@ -3,13 +3,13 @@ name: Release APK
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (e.g. v1.0.0)'
+        description: "Release tag (e.g. v1.0.0)"
         required: true
-        default: 'v1.0.0'
+        default: "v1.0.0"
 
 permissions:
   contents: write
@@ -24,13 +24,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Prepare web assets, add Android platform, and generate icons
         run: |
@@ -47,7 +47,7 @@ jobs:
           done
           npx cap add android
           npx cap sync android
-          if [ -f assets/icon.png ]; then
+          if [ -f "assets/icon.png" ]; then
             npm install -D @capacitor/assets
             npx capacitor-assets generate --android --iconBackgroundColor '#ffffff' --iconBackgroundColorDark '#ffffff' --assetPath assets
           fi
@@ -73,19 +73,20 @@ jobs:
           if groovy_path.exists():
               text = groovy_path.read_text(encoding="utf-8")
               if "signingConfigs" not in text:
-                  signing_block = """
-    signingConfigs {
-        release {
-            if (System.getenv("KEYSTORE_FILE")) {
-                storeFile file(System.getenv("KEYSTORE_FILE"))
-                storePassword System.getenv("KEYSTORE_PASSWORD")
-                keyAlias System.getenv("KEY_ALIAS")
-                keyPassword System.getenv("KEY_PASSWORD")
-            }
-        }
-    }
-"""
-                  text = text.replace("buildTypes {", signing_block + "\n    buildTypes {", 1)
+                  signing_block = "\n".join([
+                      "    signingConfigs {",
+                      "        release {",
+                      "            if (System.getenv(\"KEYSTORE_FILE\")) {",
+                      "                storeFile file(System.getenv(\"KEYSTORE_FILE\"))",
+                      "                storePassword System.getenv(\"KEYSTORE_PASSWORD\")",
+                      "                keyAlias System.getenv(\"KEY_ALIAS\")",
+                      "                keyPassword System.getenv(\"KEY_PASSWORD\")",
+                      "            }",
+                      "        }",
+                      "    }",
+                      "",
+                  ])
+                  text = text.replace("buildTypes {", signing_block + "    buildTypes {", 1)
               if "signingConfig signingConfigs.release" not in text:
                   text = text.replace(
                       "release {",
@@ -98,24 +99,25 @@ jobs:
           elif kts_path.exists():
               text = kts_path.read_text(encoding="utf-8")
               if "signingConfigs" not in text:
-                  kts_signing = """
-    signingConfigs {
-        create("release") {
-            val ksPath = System.getenv("KEYSTORE_FILE")
-            if (!ksPath.isNullOrBlank()) {
-                storeFile = file(ksPath)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
-            }
-        }
-    }
-"""
-                  text = text.replace("buildTypes {", kts_signing + "\n    buildTypes {", 1)
-              if 'signingConfig = signingConfigs.getByName("release")' not in text:
+                  kts_signing = "\n".join([
+                      "    signingConfigs {",
+                      "        create(\"release\") {",
+                      "            val ksPath = System.getenv(\"KEYSTORE_FILE\")",
+                      "            if (!ksPath.isNullOrBlank()) {",
+                      "                storeFile = file(ksPath)",
+                      "                storePassword = System.getenv(\"KEYSTORE_PASSWORD\")",
+                      "                keyAlias = System.getenv(\"KEY_ALIAS\")",
+                      "                keyPassword = System.getenv(\"KEY_PASSWORD\")",
+                      "            }",
+                      "        }",
+                      "    }",
+                      "",
+                  ])
+                  text = text.replace("buildTypes {", kts_signing + "    buildTypes {", 1)
+              if "signingConfig = signingConfigs.getByName(\"release\")" not in text:
                   text = text.replace(
-                      'getByName("release") {',
-                      'getByName("release") {\n            signingConfig = signingConfigs.getByName("release")',
+                      "getByName(\"release\") {",
+                      "getByName(\"release\") {\n            signingConfig = signingConfigs.getByName(\"release\")",
                       1,
                   )
               kts_path.write_text(text, encoding="utf-8")
