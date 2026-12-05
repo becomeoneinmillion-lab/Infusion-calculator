@@ -58,13 +58,9 @@ jobs:
           ls -lh android/release.keystore
 
       - name: Inject release signing config into Android app build script
-        env:
-          KEYSTORE_FILE: release.keystore
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           python3 - << 'EOF'
+          import re
           from pathlib import Path
 
           groovy_path = Path("android/app/build.gradle")
@@ -72,54 +68,48 @@ jobs:
 
           if groovy_path.exists():
               text = groovy_path.read_text(encoding="utf-8")
-              if "signingConfigs" not in text:
-                  signing_block = "\n".join([
-                      "    signingConfigs {",
-                      "        release {",
-                      "            if (System.getenv(\"KEYSTORE_FILE\")) {",
-                      "                storeFile file(System.getenv(\"KEYSTORE_FILE\"))",
-                      "                storePassword System.getenv(\"KEYSTORE_PASSWORD\")",
-                      "                keyAlias System.getenv(\"KEY_ALIAS\")",
-                      "                keyPassword System.getenv(\"KEY_PASSWORD\")",
-                      "            }",
-                      "        }",
-                      "    }",
-                      "",
-                  ])
-                  text = text.replace("buildTypes {", signing_block + "    buildTypes {", 1)
+              signing_block = "\n".join([
+                  "    signingConfigs {",
+                  "        release {",
+                  "            if (System.getenv(\"KEYSTORE_FILE\")) {",
+                  "                storeFile file(System.getenv(\"KEYSTORE_FILE\"))",
+                  "                storePassword System.getenv(\"KEYSTORE_PASSWORD\")",
+                  "                keyAlias System.getenv(\"KEY_ALIAS\")",
+                  "                keyPassword System.getenv(\"KEY_PASSWORD\")",
+                  "            }",
+                  "        }",
+                  "    }",
+                  "",
+              ])
+              if "signingConfigs {" not in text:
+                  text = re.sub(r"(\n[ \t]*buildTypes\s*\{)", "\n" + signing_block.rstrip("\n") + r"\1", text, count=1)
+              pattern = re.compile(r"(buildTypes\s*\{[\s\S]*?\brelease\s*\{)", re.MULTILINE)
               if "signingConfig signingConfigs.release" not in text:
-                  text = text.replace(
-                      "release {",
-                      "release {\n            signingConfig signingConfigs.release",
-                      1,
-                  )
+                  text = pattern.sub(r"\1\n            signingConfig signingConfigs.release", text, count=1)
               groovy_path.write_text(text, encoding="utf-8")
               print("Updated android/app/build.gradle")
 
           elif kts_path.exists():
               text = kts_path.read_text(encoding="utf-8")
-              if "signingConfigs" not in text:
-                  kts_signing = "\n".join([
-                      "    signingConfigs {",
-                      "        create(\"release\") {",
-                      "            val ksPath = System.getenv(\"KEYSTORE_FILE\")",
-                      "            if (!ksPath.isNullOrBlank()) {",
-                      "                storeFile = file(ksPath)",
-                      "                storePassword = System.getenv(\"KEYSTORE_PASSWORD\")",
-                      "                keyAlias = System.getenv(\"KEY_ALIAS\")",
-                      "                keyPassword = System.getenv(\"KEY_PASSWORD\")",
-                      "            }",
-                      "        }",
-                      "    }",
-                      "",
-                  ])
-                  text = text.replace("buildTypes {", kts_signing + "    buildTypes {", 1)
+              kts_signing = "\n".join([
+                  "    signingConfigs {",
+                  "        create(\"release\") {",
+                  "            val ksPath = System.getenv(\"KEYSTORE_FILE\")",
+                  "            if (!ksPath.isNullOrBlank()) {",
+                  "                storeFile = file(ksPath)",
+                  "                storePassword = System.getenv(\"KEYSTORE_PASSWORD\")",
+                  "                keyAlias = System.getenv(\"KEY_ALIAS\")",
+                  "                keyPassword = System.getenv(\"KEY_PASSWORD\")",
+                  "            }",
+                  "        }",
+                  "    }",
+                  "",
+              ])
+              if "signingConfigs {" not in text:
+                  text = re.sub(r"(\n[ \t]*buildTypes\s*\{)", "\n" + kts_signing.rstrip("\n") + r"\1", text, count=1)
+              pattern = re.compile(r"(buildTypes\s*\{[\s\S]*?getByName\(\"release\"\)\s*\{)", re.MULTILINE)
               if "signingConfig = signingConfigs.getByName(\"release\")" not in text:
-                  text = text.replace(
-                      "getByName(\"release\") {",
-                      "getByName(\"release\") {\n            signingConfig = signingConfigs.getByName(\"release\")",
-                      1,
-                  )
+                  text = pattern.sub(r"\1\n            signingConfig = signingConfigs.getByName(\"release\")", text, count=1)
               kts_path.write_text(text, encoding="utf-8")
               print("Updated android/app/build.gradle.kts")
           else:
