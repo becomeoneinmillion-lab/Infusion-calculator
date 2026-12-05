@@ -1,4 +1,4 @@
-name: Release APK
+ame: Release APK
 
 on:
   push:
@@ -54,8 +54,9 @@ jobs:
 
       - name: Decode release keystore
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '\r\n' | base64 -d > android/release.keystore
-          ls -lh android/release.keystore
+          mkdir -p android/app
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | tr -d '\r\n' | base64 -d > android/app/release.keystore
+          ls -lh android/app/release.keystore
 
       - name: Inject release signing config into Android app build script
         run: |
